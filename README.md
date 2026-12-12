@@ -1,188 +1,120 @@
-
 # NestJS Blog
 
-<a id="nestjs-practice-guide"></a>
-## NESTJS PRACTICE GUIDE:
+[![CI](https://github.com/daidtech/nestjs-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/daidtech/nestjs-blog/actions/workflows/ci.yml)
+![NestJS 11](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs)
+![Prisma 7](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma)
+![Next.js](https://img.shields.io/badge/Next.js-frontend-000000?logo=nextdotjs)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-This project contains:
-Jump to [NESTJS PRACTICE GUIDE](#nestjs-practice-guide)
+A blog platform with a **NestJS + Prisma + PostgreSQL** REST API and a **Next.js + Tailwind** frontend.
+I built it to learn NestJS as a Rails developer: modules, DTO validation, Passport JWT guards and Prisma
+relations, tested with Jest.
 
-This project contains:
+## Highlights
 
-- A NestJS backend API for posts
-- Prisma ORM with PostgreSQL
-- A Next.js frontend UI in the `web` folder
+- **JWT auth with Passport.** Register and log in with bcrypt-hashed passwords (`local` strategy), then use 7-day JWTs
+  (`jwt` strategy) on protected routes.
+- **Strict input validation.** A global `ValidationPipe` uses `whitelist`, `forbidNonWhitelisted` and `transform`, so
+  unknown fields are rejected with a `400` and payloads arrive typed as DTOs.
+- **Relational data model in Prisma.** It has 7 models: users, posts, categories (many-to-many), tags (with a join
+  model), **nested comment replies** (self-relation) and likes. A unique `(postId, userId)` index stops a user liking
+  the same post twice.
+- **Post listing.** One endpoint handles pagination, full-text `search`, category and tag filters, published state and
+  sorting.
+- **Tests.** Jest unit tests cover the services and controllers, plus component tests for the frontend. CI runs both.
+- **Docker Compose** starts PostgreSQL, the API and Prisma Studio with one command.
 
-## Project Structure
+## Architecture
 
-- `src/` - NestJS backend
-- `prisma/` - Prisma schema and database config
-- `web/` - Next.js frontend
-- `docker-compose.yml` - PostgreSQL + app container setup
-
-## Backend API
-
-Base URL:
-
-```bash
-http://localhost:3000
+```mermaid
+flowchart LR
+  W["web/ — Next.js + Tailwind<br/>:3001"] -->|REST + JWT| A["src/ — NestJS API<br/>:3000"]
+  A --> M["Modules: auth · post · comment · category · tag"]
+  M --> P["PrismaService"] --> DB[("PostgreSQL")]
 ```
 
-Current post routes:
-
-- `GET /posts` - list all posts
-- `GET /posts/:id` - get one post
-- `POST /posts` - create a post
-- `PATCH /posts/:id` - update a post
-- `DELETE /posts/:id` - delete a post
-
-### Validation
-
-`class-validator` and `class-transformer` are enabled globally through Nest `ValidationPipe`.
-
-Validation behavior:
-
-- Unknown fields are removed (`whitelist: true`)
-- Unknown fields cause a `400` error (`forbidNonWhitelisted: true`)
-- Payloads are transformed to DTO types (`transform: true`)
-
-`POST /posts` accepted fields:
-
-- `title` (required, string, max 200)
-- `slug` (optional, string, max 200)
-- `excerpt` (optional, string, max 280)
-- `content` (optional, string)
-- `published` (optional, boolean)
-- `authorId` (optional, integer >= 1)
-
-Example create payload:
-
-```json
-{
-	"title": "My first post",
-	"slug": "my-first-post",
-	"excerpt": "Short summary",
-	"content": "Full content here",
-	"published": true,
-	"authorId": 1
-}
+```
+src/
+├── auth/        # register, login, profile — Passport local + JWT strategies, JwtAuthGuard
+├── post/        # CRUD, likes, paginated / filtered listing
+├── comment/     # nested comments on posts
+├── category/    # categories
+├── tag/         # tags
+├── prisma/      # PrismaService (one shared client)
+└── middleware/  # request logger
+prisma/          # schema + migrations
+web/             # Next.js frontend (posts, categories, tags, profile, bookmarks, admin)
 ```
 
-## Frontend UI
+## API
 
-Frontend runs from the `web` folder.
+| Method | Route | Auth | Description |
+|---|---|---|---|
+| POST | `/auth/register` | — | Create an account |
+| POST | `/auth/login` | — | Get a JWT |
+| GET | `/auth/profile` | JWT | Current user |
+| GET | `/posts?page&limit&search&categoryId&tagId&published&sortBy&order` | — | List posts |
+| GET | `/posts/:id` | — | One post |
+| POST | `/posts` | JWT | Create a post |
+| PATCH / DELETE | `/posts/:id` | — | Update / delete a post |
+| POST | `/posts/:id/like` | JWT | Like a post |
+| GET | `/posts/:id/comments` | — | Comments of a post |
+| POST | `/posts/:id/comments` | JWT | Comment or reply (`parentId`) |
+| DELETE | `/comments/:id` | JWT | Delete a comment |
+| GET / POST | `/categories`, `/categories/:id` | — | Categories |
+| GET / POST | `/tags` | — | Tags |
 
-Base URL:
+Example: create a post
 
 ```bash
-http://localhost:3001
+curl -X POST http://localhost:3000/posts \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"Hello NestJS","excerpt":"First post","content":"...","published":true}'
 ```
 
-Current pages:
+## Run it locally
 
-- `/` - list all posts
-- `/posts/new` - create new post
-- `/posts/:id` - post details page
+Requirements: Node 20 (`.nvmrc`), PostgreSQL 16, or Docker.
 
-The frontend calls the backend API at `http://localhost:3000` by default.
-
-## Local Development
-
-### 1. Install backend dependencies
+**With Docker** (PostgreSQL + API + Prisma Studio on :5555):
 
 ```bash
+cp .env.example .env
+docker compose up --build
+```
+
+**Without Docker:**
+
+```bash
+cp .env.example .env            # set DATABASE_URL and JWT_SECRET
 npm install
+npx prisma migrate dev          # creates the tables and generates the client
+npm run start:dev               # API on http://localhost:3000
+
+cd web && npm install && npm run dev   # frontend on http://localhost:3001
 ```
 
-### 2. Install frontend dependencies
+The frontend calls `NEXT_PUBLIC_API_URL` (default `http://localhost:3000`).
+
+## Tests
 
 ```bash
-cd web
-npm install
+npx prisma generate && npm test   # API unit tests
+npm run test:cov                  # with coverage
+cd web && npm test                # frontend component tests
 ```
 
-### 3. Configure database
+## Roadmap — what I would do next
 
-Example `.env`:
+- [ ] Guard `PATCH` / `DELETE /posts/:id` with `JwtAuthGuard` and an **owner-only** check (today anyone can call them),
+      with e2e tests for the 401 / 403 paths
+- [ ] Replace the default e2e test with Supertest flows against a test database (register → login → post → comment)
+- [ ] Clear the ESLint backlog and add `npm run lint` to CI
+- [ ] Swagger / OpenAPI docs with `@nestjs/swagger`
+- [ ] Deploy the API and the frontend with a live demo link
 
-```env
-DATABASE_URL="postgresql://postgresql:postgresql@localhost:5432/nestjs-blog"
-```
+A longer step-by-step learning log is in [NESTJS_PRACTICE_GUIDE.md](NESTJS_PRACTICE_GUIDE.md).
 
-### 4. Run Prisma
+## License
 
-```bash
-npx prisma migrate dev
-npx prisma generate
-```
-
-### 5. Start backend
-
-```bash
-npm run start:dev
-```
-
-### 6. Start frontend
-
-```bash
-cd web
-npm run dev
-```
-
-## Docker Development
-
-You can run PostgreSQL and the NestJS app with Docker Compose.
-
-### Start services
-
-```bash
-docker compose up --build --force-recreate
-```
-
-This starts:
-
-- PostgreSQL on `localhost:5432`
-- NestJS app on `localhost:3000`
-- Prisma Studio on `localhost:5555`
-
-### Stop services
-
-```bash
-docker compose down
-```
-
-### Useful Docker commands
-
-Open a shell in the app container:
-
-```bash
-docker compose exec app sh
-```
-
-Run Prisma Studio manually inside app container:
-
-```bash
-docker compose exec app npx prisma studio --port 5555
-```
-
-## Build Commands
-
-Backend build:
-
-```bash
-npm run build
-```
-
-Frontend build:
-
-```bash
-cd web
-npm run build
-```
-
-## Notes
-
-- CORS is enabled in the NestJS app for frontend requests.
-- Request logging middleware is registered globally.
-- The frontend and backend are built separately.
-- The Nest build excludes the `web` folder.
+MIT, © Dai Dinh

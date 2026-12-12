@@ -1,10 +1,10 @@
 {
   "name": "nestjs-blog",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "description": "Blog platform API built with NestJS 11, Prisma 7 and PostgreSQL: JWT auth, posts, nested comments, categories, tags and likes, with a Next.js frontend.",
+  "author": "Dai Dinh",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
